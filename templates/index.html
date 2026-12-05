@@ -1,0 +1,279 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>🔬 ASIBPAP — Aplikasi Sederhana Inventaris Barang dan Peminjaman Alat Praktikum</title>
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🔬</text></svg>">
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+    <style>
+        body {
+            background-color: #f4fbf7;
+            color: #1e293b;
+        }
+        .navbar-custom {
+            background: linear-gradient(135deg, #15803d, #16a34a);
+        }
+        .logo-badge {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            width: 44px;
+            height: 44px;
+            background-color: #ffffff;
+            border-radius: 12px;
+            font-size: 1.5rem;
+            box-shadow: 0 2px 6px rgba(0, 0, 0, 0.12);
+        }
+        .card-custom {
+            background-color: #ffffff;
+            border: 1px solid #d1fae5;
+            border-radius: 14px;
+            box-shadow: 0 4px 12px rgba(22, 163, 74, 0.06);
+        }
+        .card-header-green {
+            background-color: #ecfdf5;
+            color: #166534;
+            border-bottom: 1px solid #d1fae5;
+            font-weight: 600;
+            border-top-left-radius: 14px !important;
+            border-top-right-radius: 14px !important;
+        }
+        .btn-green {
+            background-color: #16a34a;
+            border-color: #16a34a;
+            color: #ffffff;
+            font-weight: 500;
+        }
+        .btn-green:hover {
+            background-color: #15803d;
+            border-color: #15803d;
+            color: #ffffff;
+        }
+        .btn-outline-green {
+            border-color: #16a34a;
+            color: #166534;
+            font-weight: 500;
+        }
+        .btn-outline-green:hover {
+            background-color: #16a34a;
+            color: #ffffff;
+        }
+        .table thead {
+            background-color: #ecfdf5;
+            color: #166534;
+        }
+    </style>
+</head>
+<body>
+
+    <!-- Navbar Hijau & Putih dengan Logo 🔬 -->
+    <nav class="navbar navbar-custom navbar-dark shadow-sm mb-4 py-3">
+        <div class="container">
+            <a class="navbar-brand d-flex align-items-center gap-3 fw-bold" href="/">
+                <span class="logo-badge">🔬</span>
+                <div>
+                    <div class="fs-5 lh-1">ASIBPAP</div>
+                    <small class="fw-normal opacity-75" style="font-size: 0.8rem;">
+                        Aplikasi Sederhana Inventaris Barang dan Peminjaman Alat Praktikum
+                    </small>
+                </div>
+            </a>
+            <span class="badge bg-white text-success px-3 py-2 rounded-pill fw-semibold">
+                Laboratorium Praktikum
+            </span>
+        </div>
+    </nav>
+
+    <div class="container pb-5">
+
+        <!-- Notifikasi Flash Message -->
+        {% with messages = get_flashed_messages(with_categories=true) %}
+            {% if messages %}
+                {% for category, message in messages %}
+                    <div class="alert alert-{{ category }} alert-dismissible fade show rounded-3 shadow-sm" role="alert">
+                        {{ message }}
+                        <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+                    </div>
+                {% endfor %}
+            {% endif %}
+        {% endwith %}
+
+        <!-- Baris Form Tambah Alat & Form Peminjaman -->
+        <div class="row g-4 mb-4">
+            <!-- Form Tambah Alat -->
+            <div class="col-md-6">
+                <div class="card card-custom h-100">
+                    <div class="card-header card-header-green py-3">
+                        ➕ Tambah Alat Praktikum Baru
+                    </div>
+                    <div class="card-body">
+                        <form action="/tambah" method="POST">
+                            <div class="mb-3">
+                                <label class="form-label fw-medium">Kode Alat</label>
+                                <input type="text" name="kode" class="form-control" placeholder="Contoh: ALT-003" required>
+                            </div>
+                            <div class="mb-3">
+                                <label class="form-label fw-medium">Nama Alat</label>
+                                <input type="text" name="nama" class="form-control" placeholder="Contoh: Mikroskop Binokuler" required>
+                            </div>
+                            <div class="mb-3">
+                                <label class="form-label fw-medium">Stok Awal</label>
+                                <input type="number" name="stok" class="form-control" min="1" placeholder="Contoh: 5" required>
+                            </div>
+                            <button type="submit" class="btn btn-green w-100">Simpan ke Inventaris</button>
+                        </form>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Form Peminjaman Alat -->
+            <div class="col-md-6">
+                <div class="card card-custom h-100">
+                    <div class="card-header card-header-green py-3">
+                        📋 Form Peminjaman Alat
+                    </div>
+                    <div class="card-body">
+                        <form action="/pinjam" method="POST">
+                            <div class="mb-3">
+                                <label class="form-label fw-medium">Pilih Alat Praktikum</label>
+                                <select name="alat_id" class="form-select" required>
+                                    <option value="" disabled selected>-- Pilih alat yang tersedia --</option>
+                                    {% for item in inventaris %}
+                                        <option value="{{ item.id }}">
+                                            {{ item.kode }} - {{ item.nama }} (Tersedia: {{ item.stok }})
+                                        </option>
+                                    {% endfor %}
+                                </select>
+                            </div>
+                            <div class="mb-3">
+                                <label class="form-label fw-medium">Nama Peminjam</label>
+                                <input type="text" name="peminjam" class="form-control" placeholder="Masukkan nama mahasiswa / asisten" required>
+                            </div>
+                            <div class="mb-3">
+                                <label class="form-label fw-medium">Jumlah Pinjam</label>
+                                <input type="number" name="jumlah" class="form-control" min="1" value="1" required>
+                            </div>
+                            <button type="submit" class="btn btn-green w-100">Pinjam Alat</button>
+                        </form>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Tabel Daftar Inventaris -->
+        <div class="card card-custom mb-4">
+            <div class="card-header card-header-green py-3 d-flex justify-content-between align-items-center">
+                <span>🔬 Daftar Inventaris Alat Praktikum</span>
+                <span class="badge bg-success">{{ inventaris|length }} Jenis Alat</span>
+            </div>
+            <div class="card-body p-0">
+                <div class="table-responsive">
+                    <table class="table table-hover align-middle mb-0">
+                        <thead>
+                            <tr>
+                                <th class="ps-3">Kode</th>
+                                <th>Nama Alat</th>
+                                <th class="text-center">Stok Tersedia</th>
+                                <th class="text-center">Sedang Dipinjam</th>
+                                <th class="text-center pe-3">Aksi</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for item in inventaris %}
+                            <tr>
+                                <td class="ps-3 fw-semibold text-success">{{ item.kode }}</td>
+                                <td>{{ item.nama }}</td>
+                                <td class="text-center">
+                                    <span class="badge bg-success-subtle text-success border border-success-subtle px-3 py-1">
+                                        {{ item.stok }} unit
+                                    </span>
+                                </td>
+                                <td class="text-center">
+                                    <span class="badge bg-light text-dark border px-3 py-1">
+                                        {{ item.dipinjam }} unit
+                                    </span>
+                                </td>
+                                <td class="text-center pe-3">
+                                    <form action="/hapus/{{ item.id }}" method="POST" class="d-inline">
+                                        <button type="submit" class="btn btn-sm btn-outline-danger" onclick="return confirm('Hapus alat ini dari inventaris?')">
+                                            Hapus
+                                        </button>
+                                    </form>
+                                </td>
+                            </tr>
+                            {% else %}
+                            <tr>
+                                <td colspan="5" class="text-center text-muted py-4">Belum ada data alat praktikum.</td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+
+        <!-- Tabel Riwayat Peminjaman -->
+        <div class="card card-custom">
+            <div class="card-header card-header-green py-3">
+                🕒 Riwayat Peminjaman & Pengembalian
+            </div>
+            <div class="card-body p-0">
+                <div class="table-responsive">
+                    <table class="table table-hover align-middle mb-0">
+                        <thead>
+                            <tr>
+                                <th class="ps-3">No</th>
+                                <th>Nama Peminjam</th>
+                                <th>Alat Praktikum</th>
+                                <th class="text-center">Jumlah</th>
+                                <th class="text-center">Status</th>
+                                <th class="text-center pe-3">Aksi</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for p in riwayat %}
+                            <tr>
+                                <td class="ps-3">{{ loop.index }}</td>
+                                <td class="fw-medium">{{ p.peminjam }}</td>
+                                <td>{{ p.nama_alat }}</td>
+                                <td class="text-center">{{ p.jumlah }}</td>
+                                <td class="text-center">
+                                    {% if p.status == 'Dipinjam' %}
+                                        <span class="badge bg-warning text-dark">Dipinjam</span>
+                                    {% else %}
+                                        <span class="badge bg-success">Dikembalikan</span>
+                                    {% endif %}
+                                </td>
+                                <td class="text-center pe-3">
+                                    {% if p.status == 'Dipinjam' %}
+                                        <form action="/kembali/{{ p.id }}" method="POST" class="d-inline">
+                                            <button type="submit" class="btn btn-sm btn-outline-green">
+                                                Kembalikan
+                                            </button>
+                                        </form>
+                                    {% else %}
+                                        <span class="text-muted small">Selesai</span>
+                                    {% endif %}
+                                </td>
+                            </tr>
+                            {% else %}
+                            <tr>
+                                <td colspan="6" class="text-center text-muted py-4">Belum ada transaksi peminjaman.</td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+
+    </div>
+
+    <footer class="text-center text-muted py-3 border-top bg-white">
+        <small>🔬 <strong>ASIBPAP</strong> — Aplikasi Sederhana Inventaris Barang dan Peminjaman Alat Praktikum</small>
+    </footer>
+
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+</body>
+</html>
