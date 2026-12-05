@@ -1,0 +1,46 @@
+name: CI/CD ASIBPAP
+
+on:
+  push:
+    branches: [ main, fitur/cicd-pipeline ]
+  pull_request:
+    branches: [ main ]
+
+jobs:
+  test-and-deploy:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout source code
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install flask pytest
+          if [ -f requirements.txt ]; then pip install -r requirements.txt; fi
+
+      - name: Jalankan pengujian otomatis (pytest)
+        run: pytest -v
+
+      - name: Deployment sederhana (paket rilis aplikasi)
+        if: success()
+        run: |
+          mkdir -p dist_deploy
+          cp app.py dist_deploy/
+          cp -r templates dist_deploy/
+          if [ -f requirements.txt ]; then cp requirements.txt dist_deploy/; fi
+          if [ -f README.md ]; then cp README.md dist_deploy/; fi
+          ls -la dist_deploy
+
+      - name: Upload hasil deployment artifact
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: asibpap-deployment-package
+          path: dist_deploy/
