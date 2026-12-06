@@ -1,82 +1,118 @@
-import re
+import pytest
 from app import app
+from config import get_db_connection, init_database, reset_data_awal
 
 
-def test_halaman_utama():
-    client = app.test_client()
-    response = client.get("/")
-    assert response.status_code == 200
-    assert b"ASIBPAP" in response.data
-    assert (
-        b"Aplikasi Sederhana Inventaris Barang dan Peminjaman Alat Praktikum"
-        in response.data
-    )
+@pytest.fixture(autouse=True)
+def setup_database():
+    app.config["TESTING"] = True
+    init_database(seed_demo=True)
+    reset_data_awal()
+    yield
+    reset_data_awal()
 
 
-def test_tambah_alat_valid():
-    client = app.test_client()
-    response = client.post(
-        "/tambah",
-        data={"kode": "ALT-901", "nama": "Gelas Ukur 250ml", "stok": "4"},
+@pytest.fixture
+def client():
+    with app.test_client() as client:
+        yield client
+
+
+def ambil_alat_by_kode(kode):
+    conn = get_db_connection(include_db=True)
+    cur = conn.cursor(dictionary=True)
+    cur.execute("SELECT * FROM alat_praktikum WHERE kode_alat = %s", (kode,))
+    row = cur.fetchone()
+    cur.close()
+    conn.close()
+    return row
+
+
+def test_halaman_utama(client):
+    res = client.get("/")
+    assert res.status_code == 200
+    assert b"ASIBPAP" in res.data
+    assert b"Multimeter Digital" in res.data
+
+
+def test_tambah_alat_berhasil(client):
+    res = client.post(
+        "/tambah-alat",
+        data={"kode": "ALT-003", "nama": "Mikroskop Binokuler", "stok": "4"},
         follow_redirects=True,
     )
-    assert response.status_code == 200
-    assert b"ALT-901" in response.data
+    assert res.status_code == 200
+    alat = ambil_alat_by_kode("ALT-003")
+    assert alat is not None
+    assert alat["stok_tersedia"] == 4
 
 
-def test_validasi_data_kosong():
-    client = app.test_client()
-    response = client.post(
-        "/tambah",
+def test_mitigasi_r07_duplikasi_kode_alat(client):
+    res = client.post(
+        "/tambah-alat",
+        data={"kode": "ALT-001", "nama": "Alat Duplikat", "stok": "3"},
+        follow_redirects=True,
+    )
+    assert b"sudah terdaftar" in res.data
+
+
+def test_mitigasi_r07_input_kosong(client):
+    res = client.post(
+        "/tambah-alat",
         data={"kode": "", "nama": "", "stok": ""},
         follow_redirects=True,
     )
-    assert response.status_code == 200
+    assert b"wajib diisi" in res.data
 
 
-def test_peminjaman_dan_pengembalian():
-    client = app.test_client()
-    # Pastikan ada data alat terlebih dahulu
+def test_mitigasi_r05_pinjam_melebihi_stok(client):
+    osc = ambil_alat_by_kode("ALT-002")
+    res = client.post(
+        "/pinjam-alat",
+        data={"alat_id": str(osc["id"]), "peminjam": "Alifah", "jumlah": "3"},
+        follow_redirects=True,
+    )
+    assert b"Stok tidak mencukupi" in res.data
+    osc_after = ambil_alat_by_kode("ALT-002")
+    assert osc_after["stok_tersedia"] == 2
+    assert osc_after["sedang_dipinjam"] == 0
+
+
+def test_mitigasi_r08_pinjam_dan_kembalikan_sinkron(client):
+    multimeter = ambil_alat_by_kode("ALT-001")
     client.post(
-        "/tambah",
-        data={"kode": "ALT-902", "nama": "Mikroskop Uji", "stok": "5"},
+        "/pinjam-alat",
+        data={"alat_id": str(multimeter["id"]), "peminjam": "Maulidyah", "jumlah": "2"},
         follow_redirects=True,
     )
 
-    page = client.get("/")
-    html = page.data.decode("utf-8", errors="ignore")
+    alat_pinjam = ambil_alat_by_kode("ALT-001")
+    assert alat_pinjam["stok_tersedia"] == 3
+    assert alat_pinjam["sedang_dipinjam"] == 2
 
-    # Coba cari ID alat pertama dari form/link jika tersedia
-    match_id = re.search(r"/pinjam/(\d+)|/hapus/(\d+)|/kembali/(\d+)", html)
-    if match_id:
-        item_id = next(g for g in match_id.groups() if g is not None)
-        res_pinjam = client.post(
-            "/pinjam",
-            data={"alat_id": item_id, "peminjam": "Alifah", "jumlah": "1"},
-            follow_redirects=True,
-        )
-        assert res_pinjam.status_code == 200
+    conn = get_db_connection(include_db=True)
+    cur = conn.cursor(dictionary=True)
+    cur.execute("SELECT id, status FROM riwayat_peminjaman WHERE alat_id = %s", (multimeter["id"],))
+    trx = cur.fetchone()
+    cur.close()
+    conn.close()
 
-        page_after = client.get("/").data.decode("utf-8", errors="ignore")
-        match_kembali = re.search(r"/kembali/(\d+)", page_after)
-        if match_kembali:
-            pinjam_id = match_kembali.group(1)
-            res_kembali = client.post(
-                f"/kembali/{pinjam_id}", follow_redirects=True
-            )
-            assert res_kembali.status_code == 200
+    assert trx is not None
+    assert trx["status"] == "Dipinjam"
+
+    client.post(f"/kembalikan-alat/{trx['id']}", follow_redirects=True)
+    alat_kembali = ambil_alat_by_kode("ALT-001")
+    assert alat_kembali["stok_tersedia"] == 5
+    assert alat_kembali["sedang_dipinjam"] == 0
 
 
-def test_hapus_alat():
-    client = app.test_client()
+def test_mitigasi_r06_hapus_alat_sedang_dipinjam_ditolak(client):
+    multimeter = ambil_alat_by_kode("ALT-001")
     client.post(
-        "/tambah",
-        data={"kode": "ALT-903", "nama": "Alat Hapus Uji", "stok": "2"},
+        "/pinjam-alat",
+        data={"alat_id": str(multimeter["id"]), "peminjam": "Rusfaldi", "jumlah": "1"},
         follow_redirects=True,
     )
-    page = client.get("/").data.decode("utf-8", errors="ignore")
-    match_hapus = re.search(r"/hapus/(\d+)", page)
-    if match_hapus:
-        alat_id = match_hapus.group(1)
-        response = client.post(f"/hapus/{alat_id}", follow_redirects=True)
-        assert response.status_code == 200
+    res = client.post(f"/hapus-alat/{multimeter['id']}", follow_redirects=True)
+    assert b"masih ada 1 unit yang sedang dipinjam" in res.data
+    assert ambil_alat_by_kode("ALT-001") is not None
