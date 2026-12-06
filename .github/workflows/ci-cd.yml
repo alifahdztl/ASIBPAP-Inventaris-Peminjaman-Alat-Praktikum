@@ -1,46 +1,74 @@
-name: CI/CD ASIBPAP
+name: CI/CD Pipeline ASIBPAP
 
 on:
   push:
-    branches: [ main, fitur/cicd-pipeline ]
+    branches: [ "main" ]
   pull_request:
-    branches: [ main ]
+    branches: [ "main" ]
 
 jobs:
-  test-and-deploy:
+  build-and-test:
+    name: Build & Automated Testing (Pytest + MySQL)
+    runs-on: ubuntu-latest
+
+    services:
+      mysql:
+        image: mysql:8.0.30
+        env:
+          MYSQL_ROOT_PASSWORD: root
+          MYSQL_DATABASE: asibpap_db
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h localhost -proot"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=5
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Setup Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install Dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: Run Automated Unit & Integration Tests
+        env:
+          DB_HOST: 127.0.0.1
+          DB_PORT: 3306
+          DB_USER: root
+          DB_PASSWORD: root
+          DB_NAME: asibpap_db
+          AUTO_OPEN_BROWSER: "false"
+        run: |
+          pytest -v
+
+  simple-deploy:
+    name: Simple Deployment & Release Packaging
+    needs: build-and-test
+    if: github.ref == 'refs/heads/main' && github.event_name == 'push'
     runs-on: ubuntu-latest
 
     steps:
-      - name: Checkout source code
+      - name: Checkout Repository
         uses: actions/checkout@v4
 
-      - name: Setup Python
-        uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
-
-      - name: Install dependencies
+      - name: Package Application Release (ASIBPAP)
         run: |
-          python -m pip install --upgrade pip
-          pip install flask pytest
-          if [ -f requirements.txt ]; then pip install -r requirements.txt; fi
+          mkdir -p release_asibpap
+          cp app.py config.py requirements.txt README.md release_asibpap/
+          cp -r templates release_asibpap/
+          echo "ASIBPAP Berhasil Di-deploy pada $(date)" > release_asibpap/DEPLOY_INFO.txt
 
-      - name: Jalankan pengujian otomatis (pytest)
-        run: pytest -v
-
-      - name: Deployment sederhana (paket rilis aplikasi)
-        if: success()
-        run: |
-          mkdir -p dist_deploy
-          cp app.py dist_deploy/
-          cp -r templates dist_deploy/
-          if [ -f requirements.txt ]; then cp requirements.txt dist_deploy/; fi
-          if [ -f README.md ]; then cp README.md dist_deploy/; fi
-          ls -la dist_deploy
-
-      - name: Upload hasil deployment artifact
-        if: success()
+      - name: Upload Deployed Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: asibpap-deployment-package
-          path: dist_deploy/
+          name: ASIBPAP-Web-Release
+          path: release_asibpap/
