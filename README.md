@@ -1,34 +1,30 @@
-# 🧪 ASIBPAP — Aplikasi Sederhana Inventaris Barang dan Peminjaman Alat Praktikum
+# ⚗️ ASIBPAP
+### *Aplikasi Sederhana Inventaris Barang dan Peminjaman Alat Praktikum*
 
-> **Sistem pencatatan inventaris serta peminjaman dan pengembalian alat praktikum berbasis web dengan alur DevOps, pengujian otomatis, dan CI/CD GitHub Actions.**
+> *"Mencatat lebih rapi, meminjam lebih tertib, memantau lebih pasti."*
 
----
-
-## ✨ Ringkasan Aplikasi
-
-**ASIBPAP** 
-Aplikasi yang dirancang untuk membantu pengelolaan peralatan laboratorium atau kegiatan praktikum agar lebih tertib, transparan, dan minim kesalahan pencatatan. Melalui antarmuka web yang ringan, pengguna dapat memantau ketersediaan alat sekaligus mencatat keluar-masuk peminjaman secara langsung.
+**ASIBPAP** adalah aplikasi berbasis web yang dirancang untuk membantu pengelolaan inventaris peralatan laboratorium praktikum sekaligus mencatat proses peminjaman, pengembalian, dan riwayat transaksi secara terstruktur[cite: 6, 7]. Dibangun menggunakan **Python (Flask)** dan terhubung langsung ke **MySQL (`asibpap_db`)**, aplikasi ini menyatukan informasi stok dan alur transaksi dalam satu tampilan yang ringkas, jelas, dan mudah digunakan oleh **Mahasiswa** maupun **Asisten Praktikum**[cite: 6, 8].
 
 ---
 
-## 🚀 Fitur Utama
+## ✨ Fitur Utama Aplikasi
 
-* **Manajemen Inventaris Alat** — Menambahkan data alat baru (kode alat, nama alat, dan stok awal), melihat stok tersedia serta jumlah yang sedang dipinjam, dan menghapus item yang tidak sedang dipinjam.
-* **Peminjaman & Pengembalian Alat** — Mencatat peminjaman alat oleh mahasiswa atau peminjam dengan pengecekan stok otomatis, serta memperbarui status pengembalian ketika alat kembali.
-* **Validasi & Pencegahan Bug** — Menolak input kosong, mencegah stok tidak valid, serta menghindari duplikasi kode atau nama alat pada daftar inventaris.
+* **📊 Dashboard Ringkasan**
+  Menampilkan ringkasan cepat mengenai jumlah jenis alat praktikum yang terdaftar serta total catatan riwayat transaksi yang telah terjadi.
+* **➕ Tambah Alat Praktikum Baru**
+  Menyediakan formulir pengisian *Kode Alat*, *Nama Alat*, dan *Stok Awal* untuk menambahkan item peralatan baru ke daftar inventaris laboratorium dengan pengecekan validasi dan keunikan kode[cite: 6, 8].
+* **📋 Form Peminjaman Alat**
+  Mempermudah pencatatan peminjaman melalui pemilihan alat yang tersedia, pengisian *Nama Peminjam* (mahasiswa atau asisten), penentuan *Jumlah Pinjam*, serta pemrosesan transaksi pinjam dengan validasi ketersediaan stok.
+* **📦 Daftar Inventaris Alat Praktikum**
+  Menyajikan tabel inventaris yang memuat *Kode*, *Nama Alat*, *Stok Tersedia*, jumlah unit yang *Sedang Dipinjam*, serta tombol *Hapus* yang terlindungi saat alat masih berstatus dipinjam.
+* **🔄 Alur Pengembalian & Riwayat Transaksi**
+  Mendukung proses pengembalian alat agar *Stok Tersedia* kembali bertambah, jumlah *Sedang Dipinjam* berkurang, serta status dan waktu transaksi tercatat rapi dalam riwayat[cite: 6, 8].
+* **♻️ Reset Data Awal Terkontrol**
+  Memudahkan pengembalian data ke kondisi awal demo saat pengujian atau demonstrasi proyek berlangsung.
 
 ---
 
-## 🛠️ Implementasi Materi UAS
-
-* **DevOps** — Menerapkan siklus pengembangan bertahap mulai dari perencanaan, penulisan kode, pengujian otomatis, hingga proses *build* dan *deployment*.
-* **Manajemen Risiko** — Mengidentifikasi risiko kehilangan kode atau kesalahan program, serta memitigasinya melalui kontrol versi Git di GitHub dan pengujian otomatis.
-* **CI/CD (GitHub Actions)** — Menjalankan pengujian otomatis menggunakan `pytest` serta menyiapkan paket *deployment* secara otomatis saat perubahan di-*push* atau di-*merge*.
-* **Bug Analysis** — Menguji skenario input kosong, data ganda, dan ketersediaan stok guna memastikan sistem berjalan sesuai harapan.
-
----
-
-## 📂 Struktur Project
+## 🗂️ Struktur Proyek
 
 ```text
 ASIBPAP/
@@ -37,7 +33,8 @@ ASIBPAP/
 │       └── ci-cd.yml
 ├── templates/
 │   └── index.html
+├── config.py
 ├── app.py
 ├── test_app.py
-├── requirements.txt
-└── README.md
+├── README.md
+└── requirements.txt
