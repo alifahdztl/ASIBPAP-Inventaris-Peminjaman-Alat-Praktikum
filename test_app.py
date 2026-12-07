@@ -1,118 +1,142 @@
 import pytest
+import app as app_module
 from app import app
-from config import get_db_connection, init_database, reset_data_awal
 
 
 @pytest.fixture(autouse=True)
-def setup_database():
+def reset_state():
     app.config["TESTING"] = True
-    init_database(seed_demo=True)
-    reset_data_awal()
+    app_module.users[:] = [
+        {
+            "id": 1,
+            "nama": "Asisten Lab",
+            "username": "admin",
+            "password_hash": app_module.generate_password_hash("admin123"),
+        }
+    ]
+    app_module.inventaris[:] = [
+        {"id": 1, "kode": "ALT-001", "nama": "Multimeter Digital", "stok": 5, "dipinjam": 0},
+        {"id": 2, "kode": "ALT-002", "nama": "Oscilloscope", "stok": 2, "dipinjam": 0},
+    ]
+    app_module.riwayat_peminjaman[:] = []
     yield
-    reset_data_awal()
 
 
 @pytest.fixture
 def client():
-    with app.test_client() as client:
-        yield client
+    with app.test_client() as test_client:
+        yield test_client
+
+
+@pytest.fixture
+def auth_client(client):
+    res = client.post(
+        "/login",
+        data={"username": "admin", "password": "admin123"},
+        follow_redirects=True,
+    )
+    assert res.status_code == 200
+    return client
 
 
 def ambil_alat_by_kode(kode):
-    conn = get_db_connection(include_db=True)
-    cur = conn.cursor(dictionary=True)
-    cur.execute("SELECT * FROM alat_praktikum WHERE kode_alat = %s", (kode,))
-    row = cur.fetchone()
-    cur.close()
-    conn.close()
-    return row
+    for item in app_module.inventaris:
+        if item["kode"] == kode:
+            return item
+    return None
 
 
-def test_halaman_utama(client):
-    res = client.get("/")
+def test_halaman_utama_dan_dashboard(auth_client):
+    res = auth_client.get("/dashboard", follow_redirects=True)
     assert res.status_code == 200
     assert b"ASIBPAP" in res.data
     assert b"Multimeter Digital" in res.data
 
 
-def test_tambah_alat_berhasil(client):
-    res = client.post(
-        "/tambah-alat",
+def test_tambah_alat_berhasil(auth_client):
+    res = auth_client.post(
+        "/tambah",
         data={"kode": "ALT-003", "nama": "Mikroskop Binokuler", "stok": "4"},
         follow_redirects=True,
     )
     assert res.status_code == 200
     alat = ambil_alat_by_kode("ALT-003")
     assert alat is not None
-    assert alat["stok_tersedia"] == 4
+    assert alat["stok"] == 4
 
 
-def test_mitigasi_r07_duplikasi_kode_alat(client):
-    res = client.post(
-        "/tambah-alat",
+def test_mitigasi_r07_duplikasi_kode_alat(auth_client):
+    res = auth_client.post(
+        "/tambah",
         data={"kode": "ALT-001", "nama": "Alat Duplikat", "stok": "3"},
         follow_redirects=True,
     )
-    assert b"sudah terdaftar" in res.data
+    assert res.status_code == 200
+    assert "sudah terdaftar".encode("utf-8") in res.data
 
 
-def test_mitigasi_r07_input_kosong(client):
-    res = client.post(
-        "/tambah-alat",
+def test_mitigasi_r07_input_kosong(auth_client):
+    res = auth_client.post(
+        "/tambah",
         data={"kode": "", "nama": "", "stok": ""},
         follow_redirects=True,
     )
-    assert b"wajib diisi" in res.data
+    assert res.status_code == 200
+    assert "tidak boleh kosong".encode("utf-8") in res.data
 
 
-def test_mitigasi_r05_pinjam_melebihi_stok(client):
+def test_mitigasi_r05_pinjam_melebihi_stok(auth_client):
     osc = ambil_alat_by_kode("ALT-002")
-    res = client.post(
-        "/pinjam-alat",
+    assert osc is not None
+    res = auth_client.post(
+        "/pinjam",
         data={"alat_id": str(osc["id"]), "peminjam": "Alifah", "jumlah": "3"},
         follow_redirects=True,
     )
-    assert b"Stok tidak mencukupi" in res.data
+    assert res.status_code == 200
+    assert "Stok alat tidak mencukupi!".encode("utf-8") in res.data
     osc_after = ambil_alat_by_kode("ALT-002")
-    assert osc_after["stok_tersedia"] == 2
-    assert osc_after["sedang_dipinjam"] == 0
+    assert osc_after["stok"] == 2
+    assert osc_after["dipinjam"] == 0
 
 
-def test_mitigasi_r08_pinjam_dan_kembalikan_sinkron(client):
+def test_mitigasi_r08_pinjam_dan_kembalikan_sinkron(auth_client):
     multimeter = ambil_alat_by_kode("ALT-001")
-    client.post(
-        "/pinjam-alat",
+    assert multimeter is not None
+    res_pinjam = auth_client.post(
+        "/pinjam",
         data={"alat_id": str(multimeter["id"]), "peminjam": "Maulidyah", "jumlah": "2"},
         follow_redirects=True,
     )
+    assert res_pinjam.status_code == 200
 
     alat_pinjam = ambil_alat_by_kode("ALT-001")
-    assert alat_pinjam["stok_tersedia"] == 3
-    assert alat_pinjam["sedang_dipinjam"] == 2
+    assert alat_pinjam["stok"] == 3
+    assert alat_pinjam["dipinjam"] == 2
 
-    conn = get_db_connection(include_db=True)
-    cur = conn.cursor(dictionary=True)
-    cur.execute("SELECT id, status FROM riwayat_peminjaman WHERE alat_id = %s", (multimeter["id"],))
-    trx = cur.fetchone()
-    cur.close()
-    conn.close()
-
+    trx = next(
+        (p for p in app_module.riwayat_peminjaman if p["alat_id"] == multimeter["id"]),
+        None,
+    )
     assert trx is not None
     assert trx["status"] == "Dipinjam"
 
-    client.post(f"/kembalikan-alat/{trx['id']}", follow_redirects=True)
+    res_kembali = auth_client.post(f"/kembali/{trx['id']}", follow_redirects=True)
+    assert res_kembali.status_code == 200
     alat_kembali = ambil_alat_by_kode("ALT-001")
-    assert alat_kembali["stok_tersedia"] == 5
-    assert alat_kembali["sedang_dipinjam"] == 0
+    assert alat_kembali["stok"] == 5
+    assert alat_kembali["dipinjam"] == 0
 
 
-def test_mitigasi_r06_hapus_alat_sedang_dipinjam_ditolak(client):
+def test_mitigasi_r06_hapus_alat_sedang_dipinjam_ditolak(auth_client):
     multimeter = ambil_alat_by_kode("ALT-001")
-    client.post(
-        "/pinjam-alat",
+    assert multimeter is not None
+    auth_client.post(
+        "/pinjam",
         data={"alat_id": str(multimeter["id"]), "peminjam": "Rusfaldi", "jumlah": "1"},
         follow_redirects=True,
     )
-    res = client.post(f"/hapus-alat/{multimeter['id']}", follow_redirects=True)
-    assert b"masih ada 1 unit yang sedang dipinjam" in res.data
+    res = auth_client.post(f"/hapus/{multimeter['id']}", follow_redirects=True)
+    assert res.status_code == 200
+    assert "Alat sedang dipinjam, tidak dapat dihapus!".encode("utf-8") in res.data
     assert ambil_alat_by_kode("ALT-001") is not None
